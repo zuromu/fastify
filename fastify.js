@@ -152,7 +152,9 @@ function fastify (serverOptions) {
       ready: false,
       booting: false,
       aborted: false,
-      readyResolver: null
+      readyResolver: null,
+      onResponseHooks: 0,
+      onResponseHooksWaiters: []
     },
     [kKeepAliveConnections]: keepAliveConnections,
     [kSupportedHTTPMethods]: {
@@ -448,11 +450,11 @@ function fastify (serverOptions) {
         // https://github.com/nodejs/node/issues/48604
         if (!options.serverFactory || fastify[kState].listening) {
           instance.server.close(function (err) {
-            /* c8 ignore next 6 */
+            /* c8 ignore next 4 */
             if (err && err.code !== 'ERR_SERVER_NOT_RUNNING') {
               done(null)
             } else {
-              done()
+              waitForOnResponseHooks(fastify, done)
             }
           })
         } else {
@@ -1049,6 +1051,15 @@ function validateSchemaErrorFormatter (schemaErrorFormatter) {
     throw new FST_ERR_SCHEMA_ERROR_FORMATTER_NOT_FN(typeof schemaErrorFormatter)
   } else if (schemaErrorFormatter.constructor.name === 'AsyncFunction') {
     throw new FST_ERR_SCHEMA_ERROR_FORMATTER_NOT_FN('AsyncFunction')
+  }
+}
+
+function waitForOnResponseHooks (instance, done) {
+  const state = instance[kState]
+  if (state.onResponseHooks === 0) {
+    done()
+  } else {
+    state.onResponseHooksWaiters.push(done)
   }
 }
 

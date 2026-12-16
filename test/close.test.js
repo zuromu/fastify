@@ -777,3 +777,37 @@ test('does not destroy connections with in-flight requests (default options)', a
   t.assert.strictEqual(response.statusCode, 200)
   t.assert.deepStrictEqual(await response.body.json(), { hello: 'world' })
 })
+
+test('close waits for pending onResponse hooks', async t => {
+  const fastify = Fastify()
+  const events = []
+  let onResponseStarted
+  const started = new Promise(resolve => { onResponseStarted = resolve })
+
+  fastify.get('/', async () => 'ok')
+
+  fastify.addHook('onResponse', async () => {
+    events.push('onResponse:start')
+    onResponseStarted()
+    await sleep(100)
+    events.push('onResponse:end')
+  })
+
+  fastify.addHook('onClose', async () => {
+    events.push('onClose')
+  })
+
+  await fastify.listen({ port: 0 })
+
+  const client = new Client('http://localhost:' + fastify.server.address().port)
+  t.after(() => client.close())
+
+  const response = await client.request({ path: '/', method: 'GET' })
+  t.assert.strictEqual(response.statusCode, 200)
+  await response.body.text()
+
+  await started
+  await fastify.close()
+
+  t.assert.deepStrictEqual(events, ['onResponse:start', 'onResponse:end', 'onClose'])
+})
