@@ -665,6 +665,36 @@ test('preClose async', async t => {
   await fastify.close()
 })
 
+test('preClose runs every hook, including child scopes, after one fails', async t => {
+  const fastify = Fastify()
+  const calls = []
+
+  fastify.addHook('preClose', async () => {
+    calls.push('root:throw')
+    throw new Error('first preClose failed')
+  })
+  fastify.addHook('preClose', (done) => {
+    calls.push('root:callback')
+    done()
+  })
+  fastify.register(async (child) => {
+    child.addHook('preClose', async () => {
+      calls.push('child:throw')
+      throw new Error('child preClose failed')
+    })
+  })
+  fastify.register(async (child) => {
+    child.addHook('preClose', async () => {
+      calls.push('child:after')
+    })
+  })
+
+  await fastify.ready()
+
+  await t.assert.rejects(fastify.close(), { message: 'first preClose failed' })
+  t.assert.deepStrictEqual(calls, ['root:throw', 'root:callback', 'child:throw', 'child:after'])
+})
+
 test('preClose runs exactly once with a child plugin', async t => {
   t.plan(1)
   const fastify = Fastify()
