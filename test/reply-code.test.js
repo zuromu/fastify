@@ -117,6 +117,34 @@ test('code should handle 204', (t, done) => {
   })
 })
 
+test('204 without payload removes content-type and content-length set elsewhere', async (t) => {
+  t.plan(8)
+
+  const fastify = Fastify()
+
+  fastify.get('/204/headers', function (request, reply) {
+    reply.code(204)
+      .header('content-type', 'text/plain')
+      .header('content-length', '5')
+      .send()
+  })
+
+  fastify.get('/204/response', function () {
+    return new Response(null, {
+      status: 204,
+      headers: { 'content-type': 'text/plain', 'content-length': '5' }
+    })
+  })
+
+  for (const url of ['/204/headers', '/204/response']) {
+    const res = await fastify.inject({ method: 'GET', url })
+    t.assert.strictEqual(res.statusCode, 204)
+    t.assert.strictEqual(res.payload, '')
+    t.assert.strictEqual(res.headers['content-length'], undefined)
+    t.assert.strictEqual(res.headers['content-type'], undefined)
+  }
+})
+
 // RFC 9110 §15.3.6 (205) and §15.4.5 (304): neither response may carry a body.
 // A 205 additionally needs an explicit zero length, because Node treats only
 // 1xx, 204 and 304 as bodyless and would otherwise fall back to chunked
